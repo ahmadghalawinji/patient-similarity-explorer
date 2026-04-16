@@ -7,6 +7,14 @@ This project explores how unsupervised learning can be used to navigate complex 
 - **Prototypical Patients**: Individuals who represent the "average" or most common clinical presentations.
 - **Atypical Patients/Outliers**: Individuals with unusual combinations of symptoms or clinical markers.
 
+![Interface Screenshot](interface.png)
+
+### Interactive Interface Guide
+The explorer provides three primary lenses into the patient data:
+1.  **Clinical Network Graph**: Visualizes patients as nodes. Edges represent high cosine similarity (clinical "neighbors"). Prototypical patients form dense clusters, while atypical patients appear as isolated or peripheral nodes.
+2.  **Cohort Distribution Analysis**: Shows the spread of representativeness and atypicality across the population, highlighting statistical outliers.
+3.  **Case-Based Reasoning (CBR) Tool**: Allows you to select a specific patient and instantly retrieve their most clinically similar counterparts, along with a similarity score.
+
 ## Project Structure
 This project follows professional software engineering standards with a modular architecture:
 ```text
