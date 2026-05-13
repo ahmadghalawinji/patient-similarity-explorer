@@ -3,6 +3,14 @@ import plotly.graph_objects as go
 import pandas as pd
 from src.core import PatientEngine
 from src import config
+from src.explainer import ExplainabilityEngine
+from src.views import (
+    render_clinician_view,
+    render_patient_view,
+    render_lime_vs_shap,
+    render_counterfactual_view,
+    render_pairwise_explanation,
+)
 
 # Initialize Engine
 if 'engine' not in st.session_state:
@@ -104,3 +112,104 @@ with col_detail:
         
         if similar_df['Similarity'].mean() > config.STRONG_SIMILARITY_THRESHOLD:
             st.caption("✨ Strong clinical cluster detected.")
+
+# ── XAI Section ──────────────────────────────────────────────────────────────
+st.markdown("---")
+st.header("AI Transparency & Explainability")
+
+FEATURE_COLS = ['Age', 'BMI', 'SystolicBP', 'Cholesterol',
+                'Fever', 'Cough', 'Fatigue', 'ChestPain', 'Nausea']
+
+# Build target + XAI engine once per session (cached in session_state)
+if 'xai' not in st.session_state:
+    engine.add_classification_target(percentile_threshold=75.0)
+    xai = ExplainabilityEngine(
+        df=engine.df,
+        feature_cols=FEATURE_COLS,
+        target_col='is_atypical',
+    )
+    with st.spinner("Training surrogate model for explanations…"):
+        accuracy = xai.train_surrogate_model()
+    st.session_state.xai = xai
+    st.session_state.xai_accuracy = accuracy
+else:
+    xai = st.session_state.xai
+    accuracy = st.session_state.xai_accuracy
+
+st.caption(f"Surrogate model accuracy: {accuracy:.1%}")
+
+xai_tab1, xai_tab2, xai_tab3 = st.tabs(
+    ["Patient Explanation", "Counterfactual Analysis", "Compare Two Patients"]
+)
+
+with xai_tab1:
+    audience = st.radio(
+        "Select explanation audience:",
+        ["Healthcare Provider", "Patient"],
+        horizontal=True,
+    )
+
+    xai_patient = st.selectbox(
+        "Select patient to explain:",
+        options=engine.df.index.tolist(),
+        format_func=lambda x: (
+            f"Patient {engine.df.loc[x, 'PatientID']} — "
+            f"{'Atypical' if engine.df.loc[x, 'is_atypical'] else 'Typical'}"
+        ),
+        key="xai_patient_select",
+    )
+
+    shap_exp = xai.get_shap_explanation(xai_patient)
+
+    if audience == "Healthcare Provider":
+        render_clinician_view(shap_exp, engine.df.loc[xai_patient, 'PatientID'])
+
+        with st.expander("SHAP vs LIME Side-by-Side"):
+            with st.spinner("Computing LIME explanation…"):
+                lime_exp = xai.get_lime_explanation(xai_patient)
+            render_lime_vs_shap(shap_exp, lime_exp)
+    else:
+        render_patient_view(shap_exp, engine.df.loc[xai_patient, 'PatientID'])
+
+with xai_tab2:
+    cf_patient = st.selectbox(
+        "Select patient:",
+        options=engine.df.index.tolist(),
+        format_func=lambda x: f"Patient {engine.df.loc[x, 'PatientID']}",
+        key="cf_patient_select",
+    )
+    desired = 0 if engine.df.loc[cf_patient, 'is_atypical'] else 1
+    original_vals = engine.df[FEATURE_COLS].iloc[cf_patient].to_dict()
+
+    if st.button("Generate Counterfactuals"):
+        with st.spinner("Generating counterfactuals…"):
+            cfs = xai.get_counterfactual(cf_patient, desired_class=desired)
+        render_counterfactual_view(original_vals, cfs, FEATURE_COLS)
+
+with xai_tab3:
+    col_a, col_b = st.columns(2)
+    with col_a:
+        patient_a = st.selectbox(
+            "Patient A",
+            engine.df.index.tolist(),
+            format_func=lambda x: f"Patient {engine.df.loc[x, 'PatientID']}",
+            key="pair_a",
+        )
+    with col_b:
+        patient_b = st.selectbox(
+            "Patient B",
+            engine.df.index.tolist(),
+            format_func=lambda x: f"Patient {engine.df.loc[x, 'PatientID']}",
+            index=1,
+            key="pair_b",
+        )
+
+    if patient_a != patient_b:
+        pair_exp = xai.get_pairwise_explanation(patient_a, patient_b)
+        render_pairwise_explanation(
+            pair_exp,
+            engine.df.loc[patient_a, 'PatientID'],
+            engine.df.loc[patient_b, 'PatientID'],
+        )
+    else:
+        st.info("Select two different patients to compare.")
