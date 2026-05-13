@@ -6,3 +6,7 @@ networkx
 plotly
 scipy
 pytest
+shap
+lime
+dice-ml
+matplotlib
