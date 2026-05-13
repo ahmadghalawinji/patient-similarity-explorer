@@ -85,6 +85,16 @@ class PatientEngine:
                     G.add_edge(i, idx, weight=sim_scores[idx])
         return G
 
+    def add_classification_target(self, percentile_threshold: float = 75.0) -> pd.DataFrame:
+        """
+        Create a binary target column from atypicality scores.
+        Patients above the threshold percentile are labeled atypical (1).
+        Enables supervised XAI methods (SHAP, LIME, DiCE).
+        """
+        threshold = np.percentile(self.df['Atypicality'], percentile_threshold)
+        self.df['is_atypical'] = (self.df['Atypicality'] >= threshold).astype(int)
+        return self.df
+
     def get_similar_cases(self, patient_idx: int, k: int = 5) -> pd.DataFrame:
         """Retrieves the top K clinically similar patients."""
         sim_scores = self.sim_matrix[patient_idx]
